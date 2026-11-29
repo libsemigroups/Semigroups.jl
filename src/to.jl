@@ -226,15 +226,21 @@ to(::Type{Presentation{String}}, c::Congruence) =
     to(::Type{Presentation{V}}, k::Kambites) -> Presentation{V}
 
 Julia implementation of libsemigroups' `to<Presentation>(k)` conversion.
-Return a presentation equivalent to the presentation used to construct or
-initialise `k`.
+Return a copy of the presentation currently stored in `k`.
 
 With an unparameterised `Presentation` target, the returned presentation has
 the same word type `W` as `k`. With an explicit target `Presentation{V}`
 (`V` is `Vector{Int}` or `String`), the presentation is converted to that
 word type.
 
-This conversion does not enumerate `k`.
+The returned presentation is independent of `k`: mutating it does not
+affect `k`, and later changes to `k` are not reflected in it.
+
+This conversion does not run `k`. However, if `k` has already been run, its
+stored presentation may include additional generating pairs added via
+[`add_generating_pair!`](@ref Semigroups.add_generating_pair!(::CongruenceCommon, ::AbstractVector{<:Integer}, ::AbstractVector{<:Integer})).
+Consequently, the result need not be equivalent to the presentation
+originally used to construct or initialise `k`.
 """
 to(::Type{Presentation}, k::Kambites{W}) where {W} = to(Presentation{W}, k)
 
