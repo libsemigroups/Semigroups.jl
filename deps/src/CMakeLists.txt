@@ -98,6 +98,13 @@ target_compile_options(libsemigroups_julia PRIVATE
     $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-ambiguous-reversed-operator>
 )
 
+# The prebuilt libcxxwrap_julia is compiled without std::ranges support, so
+# CxxWrap.StdLib does not define StdBinarySearch etc. A newer local compiler
+# (e.g. AppleClang 16) would otherwise enable JLCXX_HAS_RANGES in the jlcxx
+# headers and register those methods, which fails at load time with
+# "UndefVarError: StdBinarySearch not defined in CxxWrap.StdLib".
+target_compile_definitions(libsemigroups_julia PRIVATE JLCXX_FORCE_RANGES_OFF)
+
 # Set RPATH to find libsemigroups at runtime
 if(DEFINED LIBSEMIGROUPS_LIBRARY_DIR)
     set_target_properties(libsemigroups_julia PROPERTIES
