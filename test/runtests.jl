@@ -33,4 +33,5 @@ using Semigroups
     include("test_congruence.jl")
     include("test_cong_common.jl")
     include("test_to.jl")
+    include("test_inverse_presentation.jl")
 end

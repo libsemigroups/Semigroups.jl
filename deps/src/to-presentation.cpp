@@ -48,19 +48,19 @@ namespace libsemigroups_julia {
                    libsemigroups::Presentation<libsemigroups::word_type>>(p);
              });
 
-    // Presentation<word_type> to InversePresentation<word_type>.
+    // Presentation<Word> to InversePresentation<Word>, for both word types.
+    // Copying an InversePresentation is done with its copy constructor on
+    // the Julia side, so only the Presentation overloads are needed here.
     m.method(
-        "to_inverse_presentation_word",
+        "to_inverse_presentation",
         [](libsemigroups::Presentation<libsemigroups::word_type> const& p) {
-          return libsemigroups::to<libsemigroups::InversePresentation>(p);
+          return libsemigroups::v4::to<libsemigroups::InversePresentation>(p);
         });
-    m.method(
-        "to_inverse_presentation_word",
-        [](libsemigroups::InversePresentation<libsemigroups::word_type> const&
-               ip) {
-          return libsemigroups::InversePresentation<libsemigroups::word_type>(
-              ip);
-        });
+    m.method("to_inverse_presentation",
+             [](libsemigroups::Presentation<std::string> const& p) {
+               return libsemigroups::v4::to<libsemigroups::InversePresentation>(
+                   p);
+             });
     // Congruence, Kambites, ToddCoxeter, or KnuthBendix to Presentation.
     m.method("to_presentation_word",
              [](libsemigroups::Congruence<libsemigroups::word_type>& c) {

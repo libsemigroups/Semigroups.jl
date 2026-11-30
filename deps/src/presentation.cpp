@@ -47,9 +47,21 @@ namespace jlcxx {
       : std::false_type {};
 
   template <>
+  struct IsMirroredType<libsemigroups::InversePresentation<std::string>>
+      : std::false_type {};
+
+  // InversePresentation<Word> derives from Presentation<Word>, so its Julia
+  // type is a subtype of the Presentation<Word> one and every Presentation
+  // method accepts it.
+  template <>
   struct SuperType<
       libsemigroups::InversePresentation<libsemigroups::word_type>> {
     using type = libsemigroups::Presentation<libsemigroups::word_type>;
+  };
+
+  template <>
+  struct SuperType<libsemigroups::InversePresentation<std::string>> {
+    using type = libsemigroups::Presentation<std::string>;
   };
 }  // namespace jlcxx
 
@@ -288,6 +300,44 @@ namespace libsemigroups_julia {
       });
     }
 
+    ////////////////////////////////////////////////////////////////////////
+    // bind_inverse_presentation<Word> — registers InversePresentation<Word>
+    // as a subtype of Presentation<Word>, plus its inverse-specific methods.
+    // Everything else is inherited from the Presentation<Word> bindings.
+    ////////////////////////////////////////////////////////////////////////
+
+    template <typename Word>
+    void bind_inverse_presentation(jl::Module& m, std::string const& name) {
+      using P      = libsemigroups::Presentation<Word>;
+      using IP     = libsemigroups::InversePresentation<Word>;
+      using Letter = typename IP::letter_type;
+      using Traits = WordT<Word>;
+      using Arg    = typename Traits::ArgType;
+
+      auto type = m.add_type<IP>(name, jlcxx::julia_base_type<P>());
+
+      type.template constructor<P const&>();
+      type.template constructor<IP const&>();
+
+      type.method("set_inverses!", [](IP& self, Arg w) {
+        self.inverses(Word(Traits::convert(w)));
+      });
+      type.method("inverses",
+                  [](IP const& self) -> Word { return self.inverses(); });
+      type.method("inverse_of", [](IP const& self, Letter x) -> Letter {
+        return self.inverse(x);
+      });
+      type.method("throw_if_bad_alphabet_rules_or_inverses",
+                  [](IP const& self) {
+                    self.throw_if_bad_alphabet_rules_or_inverses();
+                  });
+      type.method("is_equal_inv",
+                  [](IP const& a, IP const& b) -> bool { return a == b; });
+      type.method("to_human_readable_repr", [](IP const& self) -> std::string {
+        return libsemigroups::to_human_readable_repr(self);
+      });
+    }
+
   }  // namespace
 
   ////////////////////////////////////////////////////////////////////////
@@ -302,42 +352,9 @@ namespace libsemigroups_julia {
     bind_presentation<word_type>(m, "PresentationWord");
     bind_presentation<std::string>(m, "PresentationString");
 
-    // -----------------------------------------------------------------------
-    // InversePresentation<word_type>
-    // -----------------------------------------------------------------------
-    using libsemigroups::InversePresentation;
-
-    auto itype = m.add_type<InversePresentation<word_type>>(
-        "InversePresentation",
-        jlcxx::julia_base_type<Presentation<word_type>>());
-
-    itype.constructor<Presentation<word_type> const&>();
-    itype.constructor<InversePresentation<word_type> const&>();
-
-    itype.method(
-        "set_inverses!",
-        [](InversePresentation<word_type>& self, jlcxx::ArrayRef<size_t> w) {
-          self.inverses(word_type(w.begin(), w.end()));
-        });
-    itype.method("inverses",
-                 [](InversePresentation<word_type> const& self) -> word_type {
-                   return self.inverses();
-                 });
-    itype.method("inverse_of",
-                 [](InversePresentation<word_type> const& self,
-                    size_t x) -> size_t { return self.inverse(x); });
-    itype.method("throw_if_bad_alphabet_rules_or_inverses",
-                 [](InversePresentation<word_type> const& self) {
-                   self.throw_if_bad_alphabet_rules_or_inverses();
-                 });
-    itype.method(
-        "is_equal_inv",
-        [](InversePresentation<word_type> const& a,
-           InversePresentation<word_type> const& b) -> bool { return a == b; });
-    itype.method("to_human_readable_repr",
-                 [](InversePresentation<word_type> const& self) -> std::string {
-                   return libsemigroups::to_human_readable_repr(self);
-                 });
+    // Bind InversePresentation<word_type> and InversePresentation<std::string>
+    bind_inverse_presentation<word_type>(m, "InversePresentationWord");
+    bind_inverse_presentation<std::string>(m, "InversePresentationString");
   }
 
 }  // namespace libsemigroups_julia

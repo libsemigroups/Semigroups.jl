@@ -3,12 +3,16 @@
 # Distributed under the terms of the GPL license version 3.
 
 """
-presentation.jl - Presentation{W} + InversePresentation wrappers
+presentation.jl - Presentation{W} + InversePresentation{W} wrappers
 
-Provides a parametric `Presentation{W}` type wrapping the CxxWrap-bound
-C++ `Presentation<W>` template instantiations (`Vector{Int}` or `String`).
-Follows the same three-layer pattern as `froidure-pin.jl`: CxxWrap type aliases,
-union type, private helpers, mutable struct, constructors, and method wrappers.
+Provides an abstract parametric `Presentation{W}` type with two concrete
+subtypes, `PlainPresentation{W}` and `InversePresentation{W}`, each wrapping
+the CxxWrap-bound C++ `Presentation<W>` / `InversePresentation<W>` template
+instantiations (`W` is `Vector{Int}` or `String`).
+
+Because C++ `InversePresentation<W>` derives from `Presentation<W>`, every
+method defined for `Presentation{W}` works on both subtypes, in any argument
+position: there is no forwarding layer.
 """
 
 # ============================================================================
@@ -17,15 +21,20 @@ union type, private helpers, mutable struct, constructors, and method wrappers.
 
 const PresentationWord = LibSemigroups.PresentationWord
 const PresentationString = LibSemigroups.PresentationString
+const InversePresentationWord = LibSemigroups.InversePresentationWord
+const InversePresentationString = LibSemigroups.InversePresentationString
 
 # ============================================================================
-# Union type for cxx_obj field
+# Union types for cxx_obj fields
 # ============================================================================
 
+# The CxxWrap InversePresentation types are subtypes of the matching
+# Presentation types, so _PresentationCxx also covers inverse presentations.
 const _PresentationCxx = Union{PresentationWord,PresentationString}
+const _InversePresentationCxx = Union{InversePresentationWord,InversePresentationString}
 
 # ============================================================================
-# Presentation{W} mutable struct
+# Presentation{W} abstract type and its concrete subtypes
 # ============================================================================
 
 """
@@ -48,9 +57,47 @@ live as module-level functions in `Semigroups`.
 
 The zero-argument form constructs an empty presentation with no rules and
 no alphabet; the one-argument form copies `other`.
+
+`Presentation{W}` is abstract. Constructing one gives a
+[`PlainPresentation{W}`](@ref Semigroups.PlainPresentation), and an
+[`InversePresentation{W}`](@ref Semigroups.InversePresentation) is also a
+`Presentation{W}`, so it can be passed anywhere a presentation is expected.
 """
-mutable struct Presentation{W}
+abstract type Presentation{W} end
+
+"""
+    PlainPresentation{W} <: Presentation{W}
+
+The concrete type of a [`Presentation{W}`](@ref Semigroups.Presentation)
+without inverses. This is what `Presentation{W}()`, `Presentation(rules)`,
+`Presentation(alphabet)` and `Presentation(p)` return; there is normally no
+need to name it directly.
+"""
+mutable struct PlainPresentation{W} <: Presentation{W}
     cxx_obj::_PresentationCxx
+end
+
+"""
+    InversePresentation{W} <: Presentation{W}
+
+Type for inverse-semigroup or inverse-monoid presentations: a
+[`Presentation{W}`](@ref Semigroups.Presentation) that also stores an inverse
+for each letter of its alphabet.
+
+`W` is `Vector{Int}` or `String`, as for `Presentation{W}`. Every
+`Presentation` function accepts an `InversePresentation`; the functions on
+this page additionally read or set the inverses.
+
+    InversePresentation(p::Presentation) -> InversePresentation
+    InversePresentation{W}() -> InversePresentation{W}
+
+Construct an inverse presentation with the alphabet and rules of `p` and no
+inverses set yet; set them with
+[`set_inverses!`](@ref Semigroups.set_inverses!(::InversePresentation, ::AbstractVector{<:Integer})).
+If `p` is itself an `InversePresentation`, its inverses are copied too.
+"""
+mutable struct InversePresentation{W} <: Presentation{W}
+    cxx_obj::_InversePresentationCxx
 end
 
 # ============================================================================
@@ -64,6 +111,9 @@ Map a high-level Julia word type to its CxxWrap Presentation constructor type.
 """
 _cxx_presentation_type(::Type{Vector{Int}}) = PresentationWord
 _cxx_presentation_type(::Type{String}) = PresentationString
+
+_cxx_inverse_presentation_type(::Type{Vector{Int}}) = InversePresentationWord
+_cxx_inverse_presentation_type(::Type{String}) = InversePresentationString
 
 const _PRESENTATION_STRING_MAX_CODEPOINT = UInt32(0x7f)
 const _PRESENTATION_STRING_GENERATED_MAX =
@@ -111,9 +161,18 @@ const _CxxRefs{T} =
 
 # Always copy via the C++ copy constructor: presentation(kb) and friends
 # return a reference into kb, which must not be aliased by a Julia object.
-_wrap_presentation(x::PresentationWord) = Presentation{Vector{Int}}(x)
-_wrap_presentation(x::PresentationString) = Presentation{String}(x)
+_wrap_presentation(x::PresentationWord) = PlainPresentation{Vector{Int}}(x)
+_wrap_presentation(x::PresentationString) = PlainPresentation{String}(x)
+# More specific than the two methods above, since the CxxWrap inverse types
+# subtype the plain ones.
+_wrap_presentation(x::InversePresentationWord) = InversePresentation{Vector{Int}}(x)
+_wrap_presentation(x::InversePresentationString) = InversePresentation{String}(x)
 _wrap_presentation(x::Presentation) = x
+
+# Wrapping a native object through the abstract type, e.g.
+# `Presentation{Vector{Int}}(LibSemigroups.example_...())`, picks the matching
+# concrete subtype.
+Presentation{W}(x::_PresentationCxx) where {W} = _wrap_presentation(x)::Presentation{W}
 
 _cxx(p::Presentation) = p.cxx_obj
 
@@ -134,17 +193,39 @@ end
 
 function Presentation{W}() where {W}
     T = _cxx_presentation_type(W)
-    return Presentation{W}(@wrap_libsemigroups_call T())
+    return PlainPresentation{W}(@wrap_libsemigroups_call T())
 end
+
+PlainPresentation{W}() where {W} = Presentation{W}()
 
 Presentation() = Presentation{Vector{Int}}()
 
+# Copy the alphabet and rules of `p` into a new plain presentation. When `p`
+# is an InversePresentation its inverses are dropped, as in C++, where
+# Presentation<W>(ip) copies the Presentation<W> base.
 function Presentation(p::Presentation{W}) where {W}
     T = _cxx_presentation_type(W)
-    return Presentation{W}(@wrap_libsemigroups_call T(p.cxx_obj))
+    return PlainPresentation{W}(@wrap_libsemigroups_call T(p.cxx_obj))
 end
 
-Base.copy(p::Presentation{W}) where {W} = Presentation(p)
+Base.copy(p::PlainPresentation{W}) where {W} = Presentation(p)
+
+function InversePresentation(p::Presentation{W}) where {W}
+    T = _cxx_inverse_presentation_type(W)
+    return InversePresentation{W}(@wrap_libsemigroups_call T(p.cxx_obj))
+end
+
+# The C++ copy constructor, which keeps the inverses.
+function InversePresentation(ip::InversePresentation{W}) where {W}
+    T = _cxx_inverse_presentation_type(W)
+    return InversePresentation{W}(@wrap_libsemigroups_call T(ip.cxx_obj))
+end
+
+InversePresentation{W}() where {W} = InversePresentation(Presentation{W}())
+
+InversePresentation() = InversePresentation{Vector{Int}}()
+
+Base.copy(ip::InversePresentation{W}) where {W} = InversePresentation(ip)
 
 """
     Presentation(rules::AbstractVector{<:Union{Tuple{W,W}, Pair{W,W}}}) where {W<:Union{Vector{Int}, String}}
@@ -207,7 +288,9 @@ Constant.
 alphabet(p::Presentation{W}) where {W} =
     _presentation_word_from_cpp(W, LibSemigroups.alphabet(p.cxx_obj))
 
-Base.deepcopy_internal(p::Presentation{W}, ::IdDict) where {W} = Presentation(p)
+# copy keeps the concrete type, so an InversePresentation keeps its inverses.
+# Base.copy explicitly: transf.jl defines an unrelated Semigroups.copy.
+Base.deepcopy_internal(p::Presentation{W}, ::IdDict) where {W} = Base.copy(p)
 
 """
     set_alphabet!(p::Presentation{W}, n::Integer) -> Presentation
@@ -783,134 +866,87 @@ end
 # ============================================================================
 # InversePresentation
 # ============================================================================
-
-"""
-    InversePresentation(p::Presentation) -> InversePresentation
-    InversePresentation(ip::InversePresentation) -> InversePresentation
-
-Type for inverse-semigroup or inverse-monoid presentations.
-"""
-const InversePresentation = LibSemigroups.InversePresentation
-
-InversePresentation(p::Presentation{Vector{Int}}) =
-    LibSemigroups.InversePresentation(p.cxx_obj)
+#
+# The type and its constructors are defined above, next to Presentation{W}.
+# InversePresentation{W} <: Presentation{W}, so every Presentation function
+# already applies to it; only the inverse-specific functions live here.
 
 """
     set_inverses!(ip::InversePresentation, w::AbstractVector{<:Integer}) -> InversePresentation
+    set_inverses!(ip::InversePresentation{String}, w::AbstractString) -> InversePresentation
 
-Set the inverse of each letter in the alphabet of `ip`.
+Set the inverse of each letter in the alphabet of `ip`: the `i`-th letter of
+`w` is the inverse of the `i`-th letter of the alphabet. Use a vector of
+1-based letters for `InversePresentation{Vector{Int}}` and a `String` for
+`InversePresentation{String}`.
+
+# Throws
+
+- [`LibsemigroupsError`](@ref Semigroups.LibsemigroupsError) if the alphabet
+    of `ip` has duplicate letters, or if `w` does not define a valid
+    semigroup inverse map on that alphabet.
 """
-function set_inverses!(ip::InversePresentation, w::AbstractVector{<:Integer})
-    v = _word_to_cpp(w)
-    @wrap_libsemigroups_call LibSemigroups.set_inverses!(ip, v)
+set_inverses!(ip::InversePresentation, w::AbstractVector{<:Integer}) = _set_inverses!(ip, w)
+
+set_inverses!(ip::InversePresentation{String}, w::AbstractString) = _set_inverses!(ip, w)
+
+function _set_inverses!(ip::InversePresentation{W}, w) where {W}
+    v = _presentation_word_to_cpp(W, w)
+    @wrap_libsemigroups_call LibSemigroups.set_inverses!(ip.cxx_obj, v)
     return ip
 end
 
 """
-    inverses(ip::InversePresentation) -> Vector{Int}
+    inverses(ip::InversePresentation{W}) -> W
 
-Return the inverse of each letter in the alphabet of `ip`.
+Return the inverse of each letter in the alphabet of `ip`, as a
+`Vector{Int}` or `String` according to `W`.
 """
-inverses(ip::InversePresentation) = _word_from_cpp(LibSemigroups.inverses(ip))
+inverses(ip::InversePresentation{W}) where {W} =
+    _presentation_word_from_cpp(W, LibSemigroups.inverses(ip.cxx_obj))
 
 """
     inverse_of(ip::InversePresentation, x::Integer) -> Int
+    inverse_of(ip::InversePresentation{String}, x::Char) -> Char
 
-Return the inverse of the letter `x` in `ip`.
+Return the inverse of the letter `x` in `ip`: an `Integer` letter for
+`InversePresentation{Vector{Int}}` and a `Char` for
+`InversePresentation{String}`.
+
+# Throws
+
+- [`LibsemigroupsError`](@ref Semigroups.LibsemigroupsError) if no inverses
+    have been set, or if `x` is not in the alphabet of `ip`.
 """
-function inverse_of(ip::InversePresentation, x::Integer)
-    y = _letter_to_cpp(x)
-    _letter_from_cpp(@wrap_libsemigroups_call LibSemigroups.inverse_of(ip, y))
+inverse_of(ip::InversePresentation, x::Integer) = _inverse_of(ip, x)
+
+inverse_of(ip::InversePresentation{String}, x::Char) = _inverse_of(ip, x)
+
+function _inverse_of(ip::InversePresentation{W}, x) where {W}
+    y = _presentation_letter_to_cpp(W, x)
+    return _presentation_letter_from_cpp(
+        W,
+        @wrap_libsemigroups_call LibSemigroups.inverse_of(ip.cxx_obj, y)
+    )
 end
 
 """
     throw_if_bad_alphabet_rules_or_inverses(ip::InversePresentation)
 
-Check if `ip` is a valid inverse presentation.
+Check if `ip` is a valid inverse presentation: its alphabet and rules are
+valid, and its inverses define a valid semigroup inverse map.
 """
 throw_if_bad_alphabet_rules_or_inverses(ip::InversePresentation) = (
-    @wrap_libsemigroups_call LibSemigroups.throw_if_bad_alphabet_rules_or_inverses(ip);
+    @wrap_libsemigroups_call LibSemigroups.throw_if_bad_alphabet_rules_or_inverses(
+        ip.cxx_obj,
+    );
     nothing
 )
 
-Base.:(==)(a::InversePresentation, b::InversePresentation) =
-    LibSemigroups.is_equal_inv(a, b)
-
-Base.hash(ip::InversePresentation, h::UInt) =
-    hash((_presentation_view(ip), inverses(ip)), h)
-
-function Base.show(io::IO, ip::InversePresentation)
-    print(io, LibSemigroups.to_human_readable_repr(ip))
-end
-
-Base.deepcopy_internal(ip::InversePresentation, ::IdDict) = InversePresentation(ip)
-
-# ============================================================================
-# InversePresentation Delegation
-# ============================================================================
-
-_presentation_view(ip::InversePresentation) = Presentation{Vector{Int}}(ip)
-
-function _forward_to_presentation(f, ip::InversePresentation, args...)
-    v = _presentation_view(ip)
-    r = f(v, args...)
-    return r === v ? ip : r
-end
-
-for _f in (
-    :add_generator!,
-    :add_identity_rules!,
-    :add_inverse_rules!,
-    :add_rule!,
-    :add_rule_no_checks!,
-    :add_rules!,
-    :add_zero_rules!,
-    :alphabet,
-    :alphabet_from_rules!,
-    :are_rules_sorted,
-    :change_alphabet!,
-    :clear_rules!,
-    :contains_empty_word,
-    :contains_rule,
-    :first_unused_letter,
-    :in_alphabet,
-    :index_of,
-    :index_rule,
-    :init!,
-    :is_normalized,
-    :is_rule,
-    :length_of,
-    :letter,
-    :longest_rule_index,
-    :longest_rule_length,
-    :normalize_alphabet!,
-    :number_of_rules,
-    :remove_duplicate_rules!,
-    :remove_generator!,
-    :remove_trivial_rules!,
-    :replace_subword!,
-    :replace_word!,
-    :replace_word_with_new_generator!,
-    :rule,
-    :rule_lhs,
-    :rule_rhs,
-    :rules,
-    :set_alphabet!,
-    :set_contains_empty_word!,
-    :shortest_rule_index,
-    :shortest_rule_length,
-    :sort_each_rule!,
-    :sort_rules!,
-    :throw_if_alphabet_has_duplicates,
-    :throw_if_bad_alphabet_or_rules,
-    :throw_if_bad_inverses,
-    :throw_if_bad_rules,
-    :throw_if_letter_not_in_alphabet,
-    :throw_if_odd_number_of_rules,
-    :to_gap_string,
-)
-    @eval $_f(ip::InversePresentation, args...) = _forward_to_presentation($_f, ip, args...)
-end
-
-Base.isempty(ip::InversePresentation) = isempty(_presentation_view(ip))
-Base.reverse!(ip::InversePresentation) = (reverse!(_presentation_view(ip)); ip)
+# Two inverse presentations are equal when their alphabets, rules and
+# inverses agree. Comparing an InversePresentation with a PlainPresentation
+# uses the Presentation{W} method, which compares alphabets and rules only (as
+# in C++). Base.hash(::Presentation) likewise ignores the inverses, so
+# a == b still implies hash(a) == hash(b) for every combination.
+Base.:(==)(a::InversePresentation{W}, b::InversePresentation{W}) where {W} =
+    LibSemigroups.is_equal_inv(a.cxx_obj, b.cxx_obj)

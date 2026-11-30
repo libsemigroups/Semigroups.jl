@@ -391,23 +391,42 @@ The graph must be complete, and every target must be a node of the graph.
 # ============================================================================
 
 """
-    to(::Type{InversePresentation}, p::Presentation) -> InversePresentation
+    to(::Type{InversePresentation}, p::Presentation{W}) -> InversePresentation{W}
 
 Convert a Presentation to an InversePresentation.
 
 Julia implementation of libsemigroups' `to<InversePresentation>(p)`
 conversion. The resulting inverse presentation has rules equivalent to
 those of `p`, over a normalised alphabet with a corresponding inverse
-letter for each letter of `p`.
-"""
-to(::Type{InversePresentation}, p::Presentation) =
-    @wrap_libsemigroups_call LibSemigroups.to_inverse_presentation_word(_cxx_word(p))
+letter for each letter of `p`: if `p` has `n` letters, the result has `2n`,
+and the inverse of the `i`-th letter is the `(i + n)`-th (and vice versa).
+The result has the same word type `W` as `p`.
 
+# Throws
+
+- [`LibsemigroupsError`](@ref Semigroups.LibsemigroupsError) if the alphabet
+    or rules of `p` are invalid.
+- `ArgumentError` if `p` is a `Presentation{String}` whose doubled alphabet
+    would not fit in the generated ASCII letters.
+"""
+function to(::Type{InversePresentation}, p::Presentation{W}) where {W}
+    W === String && _check_string_letters(
+        2 * length(alphabet(p)),
+        _PRESENTATION_STRING_GENERATED_MAX,
+        "letters, including inverses",
+    )
+    return _wrap_presentation(
+        @wrap_libsemigroups_call LibSemigroups.to_inverse_presentation(_cxx(p))
+    )
+end
+
+# More specific than the Presentation{W} method above, because
+# InversePresentation{W} <: Presentation{W}.
 """
     to(::Type{InversePresentation}, ip::InversePresentation) -> InversePresentation
 
 Convert an InversePresentation to an InversePresentation.
 
-Return a copy of `ip`.
+Return a copy of `ip`, inverses included.
 """
 to(::Type{InversePresentation}, ip::InversePresentation) = InversePresentation(ip)

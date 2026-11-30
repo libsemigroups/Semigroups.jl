@@ -523,8 +523,10 @@ using Semigroups
         p = Presentation()
         set_alphabet!(p, [1, 2])
         ip = InversePresentation(p)
-        @test ip isa InversePresentation
-        @test ip isa Semigroups.LibSemigroups.PresentationWord   # CxxWrap inheritance chain
+        @test ip isa InversePresentation{Vector{Int}}
+        @test ip isa Presentation{Vector{Int}}      # an inverse presentation is a presentation
+        @test !(p isa InversePresentation)
+        @test p isa PlainPresentation{Vector{Int}}
         @test alphabet(ip) == [1, 2]
 
         # Copy ctor

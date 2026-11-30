@@ -283,7 +283,7 @@ export Paths, paths, source, source!, min!, max!, order!
 export current_target, word_graph, throw_if_source_undefined
 
 # Presentation
-export Presentation, alphabet, set_alphabet!, alphabet_from_rules!
+export Presentation, PlainPresentation, alphabet, set_alphabet!, alphabet_from_rules!
 export letter, index_of, in_alphabet
 export contains_empty_word, set_contains_empty_word!
 export add_generator!, remove_generator!

@@ -8,12 +8,16 @@ is either `Vector{Int}` or `String`.
 therefore accepts ASCII characters only. Its generated alphabet-by-size form
 is limited to 31 letters because libsemigroups starts that alphabet at `'a'`.
 
-Algorithms such as Knuth-Bendix and Todd-Coxeter currently accept only
-`Presentation{Vector{Int}}`; `Presentation{String}` is supported for the
-presentation data structure and its helpers.
+`Presentation{W}` is an abstract type with two concrete subtypes:
+[`PlainPresentation{W}`](@ref Semigroups.PlainPresentation), which is what the
+constructors below return, and
+[`InversePresentation{W}`](@ref Semigroups.InversePresentation). Every function
+on this page, and every algorithm that takes a presentation (Knuth-Bendix,
+Todd-Coxeter, Kambites, Congruence), accepts either, for both word types.
 
 ```@docs
 Semigroups.Presentation
+Semigroups.PlainPresentation
 ```
 
 ## Contents
