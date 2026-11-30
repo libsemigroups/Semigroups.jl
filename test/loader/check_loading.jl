@@ -15,9 +15,15 @@ include("loading_helpers.jl")
         run_child(directory, check_selected(selected))
 
         @testset "Published library preference" begin
-            library_preference(directory, published)
-            run_child(directory, check_selected(published); recompile = true)
-            run_child(directory, check_selected(published))
+            if published_matches_source
+                library_preference(directory, published)
+                run_child(directory, check_selected(published); recompile = true)
+                run_child(directory, check_selected(published))
+            else
+                @info "Skipping: deps/src differs from the source of the published " *
+                      "libsemigroups_julia_jll, so its bindings cannot load this code."
+                @test_skip published_matches_source
+            end
         end
 
         @testset "Local library preference and existing-library guard" begin
