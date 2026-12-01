@@ -331,3 +331,205 @@ Return a uniformly random word of the given `length` over an alphabet of
 """
 random_word(length::Integer, nr_letters::Integer) =
     _word_from_cpp(LibSemigroups.random_word(UInt(length), UInt(nr_letters)))
+
+# ============================================================================
+# ToWord / ToString: converting between String words and Vector{Int} words
+# ============================================================================
+#
+# libsemigroups works with std::string byte by byte, so (as for
+# Presentation{String}) only ASCII strings are accepted: a non-ASCII character
+# would otherwise be split into several "letters".
+
+function _ascii_string(s::AbstractString, what::AbstractString)
+    isascii(s) || throw(ArgumentError("$what must be ASCII, got $(repr(s))"))
+    return String(s)
+end
+
+"""
+    ToWord()
+    ToWord(alphabet::AbstractString)
+
+A callable object converting `String` words into `Vector{Int}` words.
+
+If `t = ToWord(alphabet)`, then `t(s)` replaces each character of `s` by its
+1-based position in `alphabet`. If `t = ToWord()` has an empty alphabet, then
+libsemigroups' default letters are used instead: `'a'` becomes `1`, `'b'`
+becomes `2`, and so on.
+
+Only ASCII alphabets and strings are supported.
+
+# Throws
+
+- [`LibsemigroupsError`](@ref Semigroups.LibsemigroupsError) if `alphabet`
+  contains repeated letters, or (when calling `t`) if a character of `s` is not
+  in the alphabet.
+- `ArgumentError` if `alphabet` or `s` is not ASCII.
+
+# Example
+```jldoctest
+julia> using Semigroups
+
+julia> t = ToWord("bac");
+
+julia> t("bac")
+3-element Vector{Int64}:
+ 1
+ 2
+ 3
+
+julia> t("cab")
+3-element Vector{Int64}:
+ 3
+ 2
+ 1
+```
+
+# See also
+
+[`ToString`](@ref Semigroups.ToString)
+"""
+mutable struct ToWord
+    cxx_obj::LibSemigroups.ToWordCxx
+end
+
+ToWord() = ToWord(LibSemigroups.ToWordCxx())
+
+# The ASCII check runs before @wrap_libsemigroups_call, which would otherwise
+# report its ArgumentError as a LibsemigroupsError.
+function ToWord(alphabet::AbstractString)
+    a = _ascii_string(alphabet, "alphabet")
+    return ToWord(@wrap_libsemigroups_call LibSemigroups.ToWordCxx(a))
+end
+
+Base.copy(t::ToWord) = ToWord(LibSemigroups.ToWordCxx(t.cxx_obj))
+
+function (t::ToWord)(s::AbstractString)
+    input = _ascii_string(s, "the input")
+    return _word_from_cpp(@wrap_libsemigroups_call LibSemigroups.call(t.cxx_obj, input))
+end
+
+"""
+    ToString()
+    ToString(alphabet::AbstractString)
+
+A callable object converting `Vector{Int}` words into `String` words.
+
+If `t = ToString(alphabet)`, then `t(w)` replaces each 1-based letter `i` of
+`w` by the `i`-th character of `alphabet`. If `t = ToString()` has an empty
+alphabet, then libsemigroups' default letters are used instead: `1` becomes
+`'a'`, `2` becomes `'b'`, and so on.
+
+Only ASCII alphabets are supported. Unlike [`ToWord`](@ref Semigroups.ToWord),
+an alphabet with repeated letters is accepted (as in libsemigroups): letter
+`i` is simply mapped to the `i`-th character.
+
+# Throws
+
+- [`LibsemigroupsError`](@ref Semigroups.LibsemigroupsError) (when calling
+  `t`) if a letter of `w` is too large for the alphabet.
+- `ArgumentError` if `alphabet` is not ASCII, if a letter of `w` is less than
+  `1`, or if the default letters would produce a non-ASCII character.
+
+# Example
+```jldoctest
+julia> using Semigroups
+
+julia> t = ToString("bac");
+
+julia> t([1, 2, 3])
+"bac"
+
+julia> t([3, 2, 1])
+"cab"
+```
+
+# See also
+
+[`ToWord`](@ref Semigroups.ToWord)
+"""
+mutable struct ToString
+    cxx_obj::LibSemigroups.ToStringCxx
+end
+
+ToString() = ToString(LibSemigroups.ToStringCxx())
+
+function ToString(alphabet::AbstractString)
+    a = _ascii_string(alphabet, "alphabet")
+    return ToString(@wrap_libsemigroups_call LibSemigroups.ToStringCxx(a))
+end
+
+Base.copy(t::ToString) = ToString(LibSemigroups.ToStringCxx(t.cxx_obj))
+
+function (t::ToString)(w::AbstractVector{<:Integer})
+    all(>=(1), w) || throw(ArgumentError("letters must be at least 1, got $w"))
+    s = String(@wrap_libsemigroups_call LibSemigroups.call(t.cxx_obj, _word_to_cpp(w)))
+    # With an empty alphabet, large letters map to non-ASCII bytes.
+    isascii(s) || throw(
+        ArgumentError(
+            "the word $w has a letter with no ASCII default; give ToString an alphabet",
+        ),
+    )
+    return s
+end
+
+# ---------------------------------------------------------------------------
+# Functions shared by ToWord and ToString
+# ---------------------------------------------------------------------------
+
+const _ToWordOrString = Union{ToWord,ToString}
+
+"""
+    init!(t::Union{ToWord,ToString}) -> typeof(t)
+    init!(t::Union{ToWord,ToString}, alphabet::AbstractString) -> typeof(t)
+
+Reinitialise `t`: clear its alphabet, or replace it with `alphabet`.
+
+# Throws
+
+- [`LibsemigroupsError`](@ref Semigroups.LibsemigroupsError) if `t` is a
+  [`ToWord`](@ref Semigroups.ToWord) and `alphabet` contains repeated letters.
+- `ArgumentError` if `alphabet` is not ASCII.
+"""
+init!(t::_ToWordOrString) = (LibSemigroups.init!(t.cxx_obj); t)
+
+function init!(t::_ToWordOrString, alphabet::AbstractString)
+    a = _ascii_string(alphabet, "alphabet")
+    @wrap_libsemigroups_call LibSemigroups.init!(t.cxx_obj, a)
+    return t
+end
+
+"""
+    alphabet(t::Union{ToWord,ToString}) -> String
+
+Return the alphabet used by `t` (empty if `t` uses the default letters).
+"""
+alphabet(t::_ToWordOrString) = String(LibSemigroups.alphabet(t.cxx_obj))
+
+"""
+    Base.isempty(t::Union{ToWord,ToString}) -> Bool
+
+Return `true` if `t` has an empty alphabet, and so uses libsemigroups' default
+letters.
+"""
+Base.isempty(t::_ToWordOrString) = LibSemigroups.empty(t.cxx_obj)
+
+"""
+    can_convert_letter(t::ToWord, c::Char) -> Bool
+    can_convert_letter(t::ToString, i::Integer) -> Bool
+
+Return `true` if the letter can be converted by `t`: the character `c` is in
+the alphabet of a [`ToWord`](@ref Semigroups.ToWord), or the 1-based letter
+`i` is in range for a [`ToString`](@ref Semigroups.ToString).
+
+This only checks the alphabet of `t`, as in libsemigroups, so it is always
+`false` when the alphabet is empty, even though `t` can still convert
+libsemigroups' default letters.
+"""
+can_convert_letter(t::ToWord, c::Char) =
+    isascii(c) && LibSemigroups.can_convert_letter(t.cxx_obj, UInt8(c))
+
+can_convert_letter(t::ToString, i::Integer) =
+    i >= 1 && LibSemigroups.can_convert_letter(t.cxx_obj, _letter_to_cpp(i))
+
+Base.show(io::IO, t::_ToWordOrString) =
+    print(io, LibSemigroups.to_human_readable_repr(t.cxx_obj))

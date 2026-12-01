@@ -20,6 +20,7 @@
 #include "libsemigroups_julia.hpp"
 
 #include <cstdint>
+#include <string>
 
 #include <libsemigroups/froidure-pin-base.hpp>
 #include <libsemigroups/knuth-bendix-class.hpp>
@@ -40,10 +41,27 @@ namespace libsemigroups_julia {
                    knd, fpb, wg);
              });
 
+    // FroidurePinBase graph and congruence kind to ToddCoxeter<std::string>.
+    m.method(
+        "to_todd_coxeter_string_from_fpb",
+        [](libsemigroups::congruence_kind            knd,
+           libsemigroups::FroidurePinBase&           fpb,
+           libsemigroups::WordGraph<uint32_t> const& wg) {
+          return libsemigroups::to<libsemigroups::ToddCoxeter<std::string>>(
+              knd, fpb, wg);
+        });
+
     // KnuthBendix<word_type> and congruence kind to ToddCoxeter<word_type>.
     m.method("to_todd_coxeter_from_kb",
              [](libsemigroups::congruence_kind                        knd,
                 libsemigroups::KnuthBendix<libsemigroups::word_type>& kb) {
+               return libsemigroups::to<libsemigroups::ToddCoxeter>(knd, kb);
+             });
+
+    // KnuthBendix<std::string> and congruence kind to ToddCoxeter<std::string>.
+    m.method("to_todd_coxeter_from_kb",
+             [](libsemigroups::congruence_kind           knd,
+                libsemigroups::KnuthBendix<std::string>& kb) {
                return libsemigroups::to<libsemigroups::ToddCoxeter>(knd, kb);
              });
   }

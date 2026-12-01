@@ -79,6 +79,7 @@ include("cong-common.jl")
 include("knuth-bendix.jl")
 include("todd-coxeter.jl")
 include("kambites.jl")
+include("congruence.jl")
 
 # High-level element types
 include("bmat8.jl")
@@ -272,6 +273,7 @@ export WordRange, alphabet_size, set_alphabet_size!
 export first_word, last_word, set_first!, set_last!
 export order, set_order!, set_upper_bound!, set_min!, set_max!
 export number_of_words, random_word
+export ToWord, ToString, can_convert_letter
 export next!, at_end, valid, init!, size_hint, upper_bound
 
 # WordGraph
@@ -282,7 +284,7 @@ export Paths, paths, source, source!, min!, max!, order!
 export current_target, word_graph, throw_if_source_undefined
 
 # Presentation
-export Presentation, alphabet, set_alphabet!, alphabet_from_rules!
+export Presentation, PlainPresentation, alphabet, set_alphabet!, alphabet_from_rules!
 export letter, index_of, in_alphabet
 export contains_empty_word, set_contains_empty_word!
 export add_generator!, remove_generator!

@@ -75,3 +75,102 @@ using Semigroups
         @test all(1 <= l <= 3 for l in w)
     end
 end
+
+@testset verbose = true "ToWord and ToString" begin
+    @testset "ToWord" begin
+        t = ToWord("bac")
+        @test t("bac") == [1, 2, 3]
+        @test t("cab") == [3, 2, 1]
+        @test t("bababbbcbc") == [1, 2, 1, 2, 1, 1, 1, 3, 1, 3]
+        @test t("") == Int[]
+        @test alphabet(t) == "bac"
+        @test !isempty(t)
+        @test can_convert_letter(t, 'a')
+        @test !can_convert_letter(t, 'd')
+        @test !can_convert_letter(t, 'é')
+        @test sprint(show, t) == "<ToWord object with alphabet \"bac\">"
+
+        # Letters outside the alphabet, repeated letters, and non-ASCII input
+        @test_throws LibsemigroupsError t("abd")
+        @test_throws LibsemigroupsError ToWord("aba")
+        @test_throws ArgumentError ToWord("aé")
+        @test_throws ArgumentError t("é")
+
+        # An empty alphabet uses the default letters a, b, c, ...
+        d = ToWord()
+        @test isempty(d)
+        @test alphabet(d) == ""
+        @test d("abc") == [1, 2, 3]
+        @test d("cab") == [3, 1, 2]
+        # can_convert_letter only looks at the alphabet, which is empty here.
+        @test !can_convert_letter(d, 'a')
+
+        # init! clears or replaces the alphabet and returns t
+        @test init!(t) === t
+        @test isempty(t)
+        @test init!(t, "xy") === t
+        @test t("yx") == [2, 1]
+        @test_throws LibsemigroupsError init!(t, "xx")
+        @test alphabet(t) == "xy"   # a failed init! leaves t unchanged
+
+        # copy starts with the same alphabet and is independent of the original
+        c = copy(t)
+        @test c !== t
+        @test alphabet(c) == "xy"
+        init!(c, "ab")
+        @test alphabet(t) == "xy"
+        @test alphabet(c) == "ab"
+    end
+
+    @testset "ToString" begin
+        t = ToString("bac")
+        @test t([1, 2, 3]) == "bac"
+        @test t([3, 2, 1]) == "cab"
+        @test t([1, 2, 1, 2, 1, 1, 1, 3, 1, 3]) == "bababbbcbc"
+        @test t(Int[]) == ""
+        @test alphabet(t) == "bac"
+        @test !isempty(t)
+        @test can_convert_letter(t, 3)
+        @test !can_convert_letter(t, 4)
+        @test !can_convert_letter(t, 0)
+        @test sprint(show, t) == "<ToString object with alphabet \"bac\">"
+
+        @test_throws LibsemigroupsError t([4])
+        @test_throws ArgumentError t([0])
+        # Repeated letters are accepted by libsemigroups ToString.
+        @test ToString("aba")([1, 2, 3]) == "aba"
+        @test_throws ArgumentError ToString("aé")
+
+        d = ToString()
+        @test isempty(d)
+        @test d([1, 2, 3]) == "abc"
+        @test !can_convert_letter(d, 1)
+        # Default letters past the ASCII range are rejected.
+        @test_throws ArgumentError d([200])
+
+        # libsemigroups' ToString::init also accepts repeated letters.
+        @test init!(ToString(), "aa")([1, 2]) == "aa"
+
+        @test init!(t, "xy") === t
+        @test t([2, 1]) == "yx"
+
+        # copy starts with the same alphabet and is independent of the original
+        c = copy(t)
+        @test c !== t
+        @test alphabet(c) == "xy"
+        init!(c)
+        @test alphabet(t) == "xy"
+        @test isempty(c)
+    end
+
+    @testset "round trip" begin
+        alphabet_ = "zyx"
+        tw, ts = ToWord(alphabet_), ToString(alphabet_)
+        for s in ("", "z", "xyz", "zzyxxyz")
+            @test ts(tw(s)) == s
+        end
+        for w in ([1], [3, 2, 1], [1, 1, 2, 3, 3])
+            @test tw(ts(w)) == w
+        end
+    end
+end

@@ -64,3 +64,29 @@ Semigroups.valid(::WordRange)
 Semigroups.number_of_words(::Integer, ::Integer, ::Integer)
 Semigroups.random_word(::Integer, ::Integer)
 ```
+
+## Converting between `String` and `Vector{Int}` words
+
+[`ToWord`](@ref Semigroups.ToWord) and [`ToString`](@ref Semigroups.ToString)
+are callable objects that convert words between the two representations used
+throughout Semigroups.jl, using a given alphabet. For example,
+`ToWord("bac")("cab")` is `[3, 2, 1]` and `ToString("bac")([3, 2, 1])` is
+`"cab"`. Only ASCII alphabets are supported.
+
+| Function                                                                                   | Description                                                                             |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [`ToWord`](@ref Semigroups.ToWord)                                                         | Convert `String` words to `Vector{Int}` words.                                          |
+| [`ToString`](@ref Semigroups.ToString)                                                     | Convert `Vector{Int}` words to `String` words.                                          |
+| [`init!`](@ref Semigroups.init!(::Union{ToWord, ToString}))                                | Clear or replace the alphabet.                                                          |
+| [`alphabet`](@ref Semigroups.alphabet(::Union{ToWord, ToString}))                          | Return the alphabet.                                                                    |
+| [`isempty`](@ref Base.isempty(::Union{ToWord, ToString}))                                  | Check whether the alphabet is empty.                                                    |
+| [`can_convert_letter`](@ref Semigroups.can_convert_letter)                                 | Check whether a letter can be converted.                                                |
+
+```@docs
+Semigroups.ToWord
+Semigroups.ToString
+Semigroups.init!(::Union{ToWord, ToString})
+Semigroups.alphabet(::Union{ToWord, ToString})
+Base.isempty(::Union{ToWord, ToString})
+Semigroups.can_convert_letter
+```

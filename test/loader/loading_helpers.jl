@@ -12,6 +12,12 @@ const wrapper_uuid = string(Semigroups.Setup.WRAPPER_ID.uuid)
 const selected = realpath(Semigroups.libsemigroups_julia())
 const artifact = Semigroups.Setup.jll_artifact().directory
 const published = joinpath(artifact, "lib", Semigroups.Setup.library_name())
+# The published wrapper can only load this checkout's Julia code when deps/src
+# is the source it was built from (the same test Setup.locate_library uses).
+# A branch that changes the native bindings cannot load it until a new
+# libsemigroups_julia_jll is released from that source.
+const published_matches_source =
+    Semigroups.Setup.source_tree_hash() in Semigroups.Setup.jll_tree_hashes(artifact)
 
 function fixture_project(directory, source = root)
     mkpath(directory)
