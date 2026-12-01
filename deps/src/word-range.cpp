@@ -143,9 +143,10 @@ namespace libsemigroups_julia {
                    [](ToWord const& self, char c) -> bool {
                      return self.can_convert_letter(c);
                    });
-    to_word.method("call",
-                   [](ToWord const& self, std::string const& input)
-                       -> word_type { return self(input); });
+    to_word.method(
+        "call", [](ToWord const& self, std::string const& input) -> word_type {
+          return self(input);
+        });
     to_word.method("to_human_readable_repr",
                    [](ToWord const& self) -> std::string {
                      return libsemigroups::v4::to_human_readable_repr(self);
@@ -163,10 +164,9 @@ namespace libsemigroups_julia {
     to_string.constructor<ToString const&>();
 
     to_string.method("init!", [](ToString& self) { self.init(); });
-    to_string.method("init!",
-                     [](ToString& self, std::string const& alphabet) {
-                       self.init(alphabet);
-                     });
+    to_string.method("init!", [](ToString& self, std::string const& alphabet) {
+      self.init(alphabet);
+    });
     to_string.method("empty",
                      [](ToString const& self) -> bool { return self.empty(); });
     to_string.method("alphabet", [](ToString const& self) -> std::string {
@@ -176,11 +176,11 @@ namespace libsemigroups_julia {
                      [](ToString const& self, size_t letter) -> bool {
                        return self.can_convert_letter(letter);
                      });
-    to_string.method("call",
-                     [](ToString const& self, jlcxx::ArrayRef<size_t> input)
-                         -> std::string {
-                       return self(word_type(input.begin(), input.end()));
-                     });
+    to_string.method(
+        "call",
+        [](ToString const& self, jlcxx::ArrayRef<size_t> input) -> std::string {
+          return self(word_type(input.begin(), input.end()));
+        });
     to_string.method("to_human_readable_repr",
                      [](ToString const& self) -> std::string {
                        return libsemigroups::to_human_readable_repr(self);
