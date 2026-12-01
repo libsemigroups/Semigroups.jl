@@ -514,6 +514,19 @@ using Semigroups
         add_rule!(c, [2, 2], [2])
         @test a != c
         @test hash(a) != hash(c)
+
+        # == ignores contains_empty_word (as in libsemigroups), so equal
+        # presentations differing only there must still hash equally, or a
+        # Dict/Set treats them as different keys.
+        d = Presentation()
+        set_alphabet!(d, 2)
+        add_rule!(d, [1, 1], [1])
+        set_contains_empty_word!(d, true)
+        @test contains_empty_word(a) != contains_empty_word(d)
+        @test a == d
+        @test hash(a) == hash(d)
+        @test length(Set([a, d])) == 1
+        @test Dict(a => :found)[d] == :found
     end
 
     @testset "binding surface" begin

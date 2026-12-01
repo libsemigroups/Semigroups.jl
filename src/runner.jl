@@ -99,7 +99,10 @@ function run_for!(r::Runner, t::TimePeriod)
 end
 
 function run_until!(f::Function, r::Runner)
-    sf = @safe_cfunction($f, Cuchar, ())
+    # The C++ predicate returns unsigned char, and a cfunction does not convert
+    # the Bool an ordinary Julia predicate returns, so convert it here.
+    pred = () -> Cuchar(f())
+    sf = @safe_cfunction($pred, Cuchar, ())
     GC.@preserve sf LibSemigroups.run_until!(r, sf)
 end
 
