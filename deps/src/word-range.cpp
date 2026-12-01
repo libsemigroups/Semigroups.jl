@@ -25,11 +25,19 @@
 #include <jlcxx/array.hpp>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace jlcxx {
   template <>
   struct IsMirroredType<libsemigroups::WordRange> : std::false_type {};
+
+  template <>
+  struct IsMirroredType<libsemigroups::v4::ToWord<std::string>>
+      : std::false_type {};
+
+  template <>
+  struct IsMirroredType<libsemigroups::ToString> : std::false_type {};
 }  // namespace jlcxx
 
 namespace libsemigroups_julia {
@@ -110,6 +118,73 @@ namespace libsemigroups_julia {
     m.method("random_word", [](size_t length, size_t nr_letters) -> word_type {
       return libsemigroups::random_word(length, nr_letters);
     });
+
+    //////////////////////////////////////////////////////////////////////////
+    // ToWord: std::string -> word_type, letter i of the alphabet -> i
+    //////////////////////////////////////////////////////////////////////////
+
+    using ToWord = libsemigroups::v4::ToWord<std::string>;
+
+    auto to_word = m.add_type<ToWord>("ToWordCxx");
+    to_word.constructor<>();
+    to_word.constructor<std::string const&>();
+    to_word.constructor<ToWord const&>();
+
+    to_word.method("init!", [](ToWord& self) { self.init(); });
+    to_word.method("init!", [](ToWord& self, std::string const& alphabet) {
+      self.init(alphabet);
+    });
+    to_word.method("empty",
+                   [](ToWord const& self) -> bool { return self.empty(); });
+    to_word.method("alphabet", [](ToWord const& self) -> std::string {
+      return self.alphabet();
+    });
+    to_word.method("can_convert_letter",
+                   [](ToWord const& self, char c) -> bool {
+                     return self.can_convert_letter(c);
+                   });
+    to_word.method("call",
+                   [](ToWord const& self, std::string const& input)
+                       -> word_type { return self(input); });
+    to_word.method("to_human_readable_repr",
+                   [](ToWord const& self) -> std::string {
+                     return libsemigroups::v4::to_human_readable_repr(self);
+                   });
+
+    //////////////////////////////////////////////////////////////////////////
+    // ToString: word_type -> std::string, letter i -> i-th letter of alphabet
+    //////////////////////////////////////////////////////////////////////////
+
+    using libsemigroups::ToString;
+
+    auto to_string = m.add_type<ToString>("ToStringCxx");
+    to_string.constructor<>();
+    to_string.constructor<std::string const&>();
+    to_string.constructor<ToString const&>();
+
+    to_string.method("init!", [](ToString& self) { self.init(); });
+    to_string.method("init!",
+                     [](ToString& self, std::string const& alphabet) {
+                       self.init(alphabet);
+                     });
+    to_string.method("empty",
+                     [](ToString const& self) -> bool { return self.empty(); });
+    to_string.method("alphabet", [](ToString const& self) -> std::string {
+      return self.alphabet();
+    });
+    to_string.method("can_convert_letter",
+                     [](ToString const& self, size_t letter) -> bool {
+                       return self.can_convert_letter(letter);
+                     });
+    to_string.method("call",
+                     [](ToString const& self, jlcxx::ArrayRef<size_t> input)
+                         -> std::string {
+                       return self(word_type(input.begin(), input.end()));
+                     });
+    to_string.method("to_human_readable_repr",
+                     [](ToString const& self) -> std::string {
+                       return libsemigroups::to_human_readable_repr(self);
+                     });
   }
 
 }  // namespace libsemigroups_julia

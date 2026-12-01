@@ -273,6 +273,7 @@ export WordRange, alphabet_size, set_alphabet_size!
 export first_word, last_word, set_first!, set_last!
 export order, set_order!, set_upper_bound!, set_min!, set_max!
 export number_of_words, random_word
+export ToWord, ToString, can_convert_letter
 export next!, at_end, valid, init!, size_hint, upper_bound
 
 # WordGraph
