@@ -73,9 +73,11 @@ end
 end
 
 # run_until! used to fail for any predicate returning a Bool ("in cfunction,
-# expected UInt8, got a value of type Bool"). KnuthBendix serves as a concrete
-# Runner; aba = bab has no finite complete rewriting system, so the run is
-# stopped by the predicate rather than by finishing.
+# expected UInt8, got a value of type Bool"), and on Apple silicon for any
+# closure ("closures are not supported on this platform"). The predicates
+# below are closures returning Bool, so they cover both. KnuthBendix serves as
+# a concrete Runner; aba = bab has no finite complete rewriting system, so the
+# run is stopped by the predicate rather than by finishing.
 @testset "Runner - run_until! with a Bool predicate" begin
     p = Presentation()
     set_alphabet!(p, 2)

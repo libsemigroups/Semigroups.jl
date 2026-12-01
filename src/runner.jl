@@ -98,12 +98,28 @@ function run_for!(r::Runner, t::TimePeriod)
     LibSemigroups.run_for!(r, Int64(Dates.value(ns)))
 end
 
+# C++ calls the predicate through a function pointer returning uint8_t (see
+# deps/src/runner.cpp). Two things stop us passing the user's `f` directly:
+#
+# * a cfunction made from a closure (`@safe_cfunction($f, ...)`) is not
+#   supported on every platform: on Apple silicon Julia reports "closures are
+#   not supported on this platform", and predicates are usually closures;
+# * a cfunction does not convert the `Bool` a Julia predicate returns.
+#
+# So C++ always gets a cfunction for the plain top-level function below, which
+# looks `f` up in task-local storage and converts its result. C++ calls it back
+# synchronously, on the same task, during `run_until`; using task-local storage
+# (restored afterwards) keeps nested and concurrent calls independent.
+function _run_until_predicate()
+    f = task_local_storage(:semigroups_run_until_predicate)
+    return Cuchar(f())
+end
+
 function run_until!(f::Function, r::Runner)
-    # The C++ predicate returns unsigned char, and a cfunction does not convert
-    # the Bool an ordinary Julia predicate returns, so convert it here.
-    pred = () -> Cuchar(f())
-    sf = @safe_cfunction($pred, Cuchar, ())
-    GC.@preserve sf LibSemigroups.run_until!(r, sf)
+    sf = @safe_cfunction(_run_until_predicate, Cuchar, ())
+    task_local_storage(:semigroups_run_until_predicate, f) do
+        GC.@preserve sf LibSemigroups.run_until!(r, sf)
+    end
 end
 
 """
