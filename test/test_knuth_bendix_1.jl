@@ -1318,3 +1318,26 @@ end
         @test_throws LibsemigroupsError non_trivial_classes(kbq, kbp)
     end
 end
+
+# max_overlap and max_rules default to POSITIVE_INFINITY, which used to make
+# the getters throw an InexactError when converting it to an Int.
+@testset "KnuthBendix - max_overlap and max_rules" begin
+    p = Presentation()
+    set_alphabet!(p, 2)
+    add_rule!(p, [1, 1], [1])
+    kb = KnuthBendix(twosided, p)
+
+    @test max_overlap(kb) === POSITIVE_INFINITY
+    @test max_rules(kb) === POSITIVE_INFINITY
+
+    @test max_overlap!(kb, 5) === kb
+    @test max_overlap(kb) == 5
+    @test max_rules!(kb, 1000) === kb
+    @test max_rules(kb) == 1000
+
+    # The default can be set back, so a value read can always be written.
+    @test max_overlap!(kb, POSITIVE_INFINITY) === kb
+    @test max_overlap(kb) === POSITIVE_INFINITY
+    @test max_rules!(kb, POSITIVE_INFINITY) === kb
+    @test max_rules(kb) === POSITIVE_INFINITY
+end
