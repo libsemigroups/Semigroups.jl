@@ -5,10 +5,12 @@
 # The full license is in the file LICENSE, distributed with this software.
 
 """
-test_froidure_pin_transf.jl - FroidurePin<Transf<>> correctness tests
+test_froidure_pin_transf.jl - FroidurePin<Transf<>> and FroidurePin<PPerm<>>
+correctness tests. All indices are 1-based to validate Julia convention.
 
-Ported from libsemigroups/tests/test-froidure-pin-transf.cpp.
-All indices are 1-based (Julia convention).
+These test cases are ported from:
+- libsemigroups/tests/test-froidure-pin-transf.cpp
+- libsemigroups/tests/test-froidure-pin-pperm.cpp
 """
 
 # ============================================================================
@@ -1475,5 +1477,118 @@ ReportGuard(false) do
         end
 
     end  # @testset "FroidurePin<Transf>"
+
+    @testset "FroidurePin<PPerm> correctness" begin
+
+        # -------------------------------------------------------------------
+        # Test 037: "example 1" [quick]
+        # -------------------------------------------------------------------
+        @testset "037: example 1 [quick]" begin
+            S = FroidurePin(
+                PPerm([1, 4, 5, 6], [2, 1, 4, 3], 6),
+                PPerm([2, 3, 4], [1, 6, 3], 6),
+                PPerm([1, 3, 4, 5, 6], [6, 3, 4, 1, 2], 6),
+            )
+            reserve!(S, 102)
+
+            @test length(S) == 102
+            @test number_of_idempotents(S) == 8
+
+            # Position of every element matches iteration order
+            for (i, x) in Base.enumerate(S)
+                @test Semigroups.position(S, x) == i
+            end
+
+            # Adding a generator enlarges the semigroup ...
+            push!(S, PPerm([1, 2, 3], [4, 5, 6], 6))
+            @test length(S) == 396
+            # ... and the closure with that same element changes nothing.
+            closure!(S, PPerm([1, 2, 3], [4, 5, 6], 6))
+            @test length(S) == 396
+
+            x = PPerm([1, 2, 3], [4, 5, 6], 6) * PPerm([1, 3, 4, 5, 6], [6, 3, 4, 1, 2], 6)
+            @test minimal_factorisation(S, Semigroups.position(S, x)) == [4, 3]
+            @test minimal_factorisation(S, 11) == [3, 2]
+            @test S[11] == PPerm([3, 4, 6], [6, 3, 1], 6)
+            @test_throws LibsemigroupsError minimal_factorisation(S, 1000000000)
+
+            # Every idempotent really is one, and they are all listed.
+            n = 0
+            for e in idempotents(S)
+                @test e * e == e
+                n += 1
+            end
+            @test n == number_of_idempotents(S)
+
+            # The sorted elements are strictly increasing.
+            sorted = sorted_elements(S)
+            @test length(sorted) == length(S)
+            @test all(sorted[i-1] < sorted[i] for i = 2:length(sorted))
+        end
+
+        # -------------------------------------------------------------------
+        # Test 038: "example 2" [quick]
+        # -------------------------------------------------------------------
+        @testset "038: example 2 [quick]" begin
+            g1 = PPerm([1, 2, 3, 4, 6, 7, 10], [10, 8, 4, 6, 5, 3, 2], 11)
+            g2 = PPerm([5, 6, 1], [11, 1, 2], 11)
+            S = FroidurePin(g1, g2)
+
+            @test length(S) == 22
+            @test degree(S) == 11
+            @test number_of_idempotents(S) == 1
+            @test number_of_generators(S) == 2
+            @test number_of_rules(S) == 9
+
+            @test S[1] == g1
+            @test S[2] == g2
+
+            # The empty partial permutation of the right degree is in S ...
+            x = PPerm(Int[], Int[], 11)
+            @test Semigroups.position(S, x) == 11
+            @test x in S
+
+            # ... but one of a different degree is not.
+            x = PPerm(Int[], Int[], 9)
+            @test Semigroups.position(S, x) == UNDEFINED
+            @test !(x in S)
+
+            @test Semigroups.position(S, g1) == 1
+            @test g1 in S
+            @test Semigroups.position(S, g2) == 2
+            @test g2 in S
+
+            y = g1 * g1
+            @test Semigroups.position(S, y) == 3
+            @test y in S
+            @test y == S[3]
+        end
+
+        # -------------------------------------------------------------------
+        # Test 039: "exceptions: add_generator(s)" [quick]
+        # -------------------------------------------------------------------
+        @testset "039: exceptions: add_generator(s) [quick]" begin
+            # A generator of a different degree is rejected.
+            S = FroidurePin(PPerm([1, 2, 3, 4, 6, 7, 10], [10, 8, 4, 6, 5, 3, 2], 10))
+            @test_throws LibsemigroupsError push!(S, PPerm([5, 6, 1], [11, 1, 2], 11))
+
+            U = FroidurePin(
+                PPerm([1, 2, 3, 4, 6, 7, 10], [10, 8, 4, 6, 5, 3, 2], 11),
+                PPerm([5, 6, 1], [11, 1, 2], 11),
+            )
+            extra = [
+                PPerm([1, 2, 3, 4, 6, 7, 10], [3, 8, 6, 2, 5, 4, 10], 11),
+                PPerm([3, 6, 2], [7, 1, 4], 11),
+            ]
+            # Adding generators of the same degree works, and can be repeated.
+            @test push!(U, extra...) === U
+            @test push!(U, extra...) === U
+            @test number_of_generators(U) == 6
+
+            # Reject a wrong-degree generator after a valid one in the same call.
+            bad = PPerm([3, 6, 2], [7, 1, 4], 12)
+            @test_throws LibsemigroupsError push!(U, extra[1], bad)
+        end
+    end  # @testset "FroidurePin<PPerm>"
 
 end  # ReportGuard(false)
