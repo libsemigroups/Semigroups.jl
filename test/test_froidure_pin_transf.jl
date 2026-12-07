@@ -1585,7 +1585,9 @@ ReportGuard(false) do
             @test push!(U, extra...) === U
             @test number_of_generators(U) == 6
 
-            @test_throws LibsemigroupsError push!(U, PPerm([3, 6, 2], [7, 1, 4], 12))
+            # Reject a wrong-degree generator after a valid one in the same call.
+            bad = PPerm([3, 6, 2], [7, 1, 4], 12)
+            @test_throws LibsemigroupsError push!(U, extra[1], bad)
         end
     end  # @testset "FroidurePin<PPerm>"
 
