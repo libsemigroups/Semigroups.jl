@@ -6,7 +6,7 @@
 
 """
 test_froidure_pin_transf.jl - FroidurePin<Transf<>> and FroidurePin<PPerm<>>
-correctness tests
+correctness tests. All indices are 1-based to validate Julia convention.
 
 Ported from libsemigroups/tests/test-froidure-pin-transf.cpp and
 test-froidure-pin-pperm.cpp. All points, positions and generator indices are
