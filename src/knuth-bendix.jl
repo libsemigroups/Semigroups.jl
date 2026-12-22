@@ -221,20 +221,22 @@ function check_confluence_interval!(kb::KnuthBendix, n::Integer)
 end
 
 """
-    max_overlap(kb::KnuthBendix) -> Int
+    max_overlap(kb::KnuthBendix) -> Union{Int,PositiveInfinityType}
 
 Return the maximum overlap length currently set.
 
 This is the maximum length of the overlap of two left-hand sides of rules
 considered during [`run!`](@ref Semigroups.run!). If set to a value less than
 the longest left-hand side of any rule, `run!` may terminate without the
-system being confluent.
+system being confluent. The default is
+[`POSITIVE_INFINITY`](@ref Semigroups.POSITIVE_INFINITY), which is returned as
+that constant (as for the lengths of [`Paths`](@ref Semigroups.Paths)).
 
 # See also
 
 [`max_overlap!`](@ref Semigroups.max_overlap!)
 """
-max_overlap(kb::KnuthBendix) = Int(LibSemigroups.max_overlap(kb))
+max_overlap(kb::KnuthBendix) = _length_from_cpp(LibSemigroups.max_overlap(kb))
 
 """
     max_overlap!(kb::KnuthBendix, n::Integer) -> KnuthBendix
@@ -243,32 +245,39 @@ Set the maximum overlap length to `n`. Returns `kb` for chaining.
 
 Overlaps of length greater than `n` are not considered during [`run!`](@ref
 Semigroups.run!). If `n` is smaller than the longest left-hand side of any
-rule, `run!` may terminate without producing a confluent system.
+rule, `run!` may terminate without producing a confluent system. `n` may also
+be [`POSITIVE_INFINITY`](@ref Semigroups.POSITIVE_INFINITY), the default.
 
 # See also
 
 [`max_overlap`](@ref Semigroups.max_overlap), [`run!`](@ref Semigroups.run!)
 """
 function max_overlap!(kb::KnuthBendix, n::Integer)
-    LibSemigroups.set_max_overlap!(kb, UInt(n))
+    LibSemigroups.set_max_overlap!(kb, _length_to_cpp(n))
+    return kb
+end
+
+function max_overlap!(kb::KnuthBendix, n::PositiveInfinityType)
+    LibSemigroups.set_max_overlap!(kb, _length_to_cpp(n))
     return kb
 end
 
 """
-    max_rules(kb::KnuthBendix) -> Int
+    max_rules(kb::KnuthBendix) -> Union{Int,PositiveInfinityType}
 
 Return the approximate maximum number of rules currently set.
 
 If the number of rules exceeds this value during [`run!`](@ref
 Semigroups.run!) or [`by_overlap_length!`](@ref Semigroups.by_overlap_length!),
 those functions terminate early and the system may not be confluent. The
-default is `POSITIVE_INFINITY`.
+default is [`POSITIVE_INFINITY`](@ref Semigroups.POSITIVE_INFINITY), which is
+returned as that constant.
 
 # See also
 
 [`max_rules!`](@ref Semigroups.max_rules!)
 """
-max_rules(kb::KnuthBendix) = Int(LibSemigroups.max_rules(kb))
+max_rules(kb::KnuthBendix) = _length_from_cpp(LibSemigroups.max_rules(kb))
 
 """
     max_rules!(kb::KnuthBendix, n::Integer) -> KnuthBendix
@@ -277,15 +286,20 @@ Set the approximate maximum number of rules to `n`. Returns `kb` for chaining.
 
 If the number of rules exceeds `n` during [`run!`](@ref Semigroups.run!) or
 [`by_overlap_length!`](@ref Semigroups.by_overlap_length!), those functions
-terminate early and the system may not be confluent. The default is
-`POSITIVE_INFINITY`.
+terminate early and the system may not be confluent. `n` may also be
+[`POSITIVE_INFINITY`](@ref Semigroups.POSITIVE_INFINITY), the default.
 
 # See also
 
 [`max_rules`](@ref Semigroups.max_rules), [`run!`](@ref Semigroups.run!)
 """
 function max_rules!(kb::KnuthBendix, n::Integer)
-    LibSemigroups.set_max_rules!(kb, UInt(n))
+    LibSemigroups.set_max_rules!(kb, _length_to_cpp(n))
+    return kb
+end
+
+function max_rules!(kb::KnuthBendix, n::PositiveInfinityType)
+    LibSemigroups.set_max_rules!(kb, _length_to_cpp(n))
     return kb
 end
 

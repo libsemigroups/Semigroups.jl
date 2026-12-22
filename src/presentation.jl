@@ -1135,16 +1135,14 @@ Base.isempty(p::Presentation) = isempty(alphabet(p)) && number_of_rules(p) == 0
     Base.hash(p::Presentation, h::UInt) -> UInt
 
 Stable hash suitable for dictionary keys: presentations equal under
-`==` hash to the same value. The hash combines the
-alphabet, the flat rules list, and the `contains_empty_word` flag.
+`==` hash to the same value. The hash combines the alphabet and the flat
+rules list, which are exactly what `==` compares (as in libsemigroups, `==`
+ignores [`contains_empty_word`](@ref Semigroups.contains_empty_word), so the
+hash must ignore it too).
 """
 function Base.hash(p::Presentation, h::UInt)
     return hash(
-        (
-            alphabet(p),
-            [_word_from_cpp(w) for w in LibSemigroups.rules_vector(p)],
-            contains_empty_word(p),
-        ),
+        (alphabet(p), [_word_from_cpp(w) for w in LibSemigroups.rules_vector(p)]),
         h,
     )
 end

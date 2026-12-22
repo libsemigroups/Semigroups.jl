@@ -71,3 +71,31 @@ end
     @test hasmethod(report_why_we_stopped, Tuple{Runner})
     @test hasmethod(string_why_we_stopped, Tuple{Runner})
 end
+
+# run_until! used to fail for any predicate returning a Bool ("in cfunction,
+# expected UInt8, got a value of type Bool"), and on Apple silicon for any
+# closure ("closures are not supported on this platform"). The predicates
+# below are closures returning Bool, so they cover both. KnuthBendix serves as
+# a concrete Runner; aba = bab has no finite complete rewriting system, so the
+# run is stopped by the predicate rather than by finishing.
+@testset "Runner - run_until! with a Bool predicate" begin
+    p = Presentation()
+    set_alphabet!(p, 2)
+    add_rule!(p, [1, 2, 1], [2, 1, 2])
+
+    calls = Ref(0)
+    kb = KnuthBendix(twosided, p)
+    run_until!(() -> (calls[] += 1) > 2, kb)
+    @test calls[] > 2
+    @test stopped_by_predicate(kb)
+    @test !finished(kb)
+
+    # The do-block form, run_until!(r, f), takes the same path.
+    calls2 = Ref(0)
+    kb2 = KnuthBendix(twosided, p)
+    run_until!(kb2) do
+        (calls2[] += 1) > 2
+    end
+    @test calls2[] > 2
+    @test stopped_by_predicate(kb2)
+end
