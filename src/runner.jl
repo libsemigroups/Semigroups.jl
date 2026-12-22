@@ -98,21 +98,59 @@ function run_for!(r::Runner, t::TimePeriod)
     LibSemigroups.run_for!(r, Int64(Dates.value(ns)))
 end
 
-function run_until!(f::Function, r::Runner)
-    sf = @safe_cfunction($f, Cuchar, ())
-    GC.@preserve sf LibSemigroups.run_until!(r, sf)
+# Each native call borrows its own context, including when another runner's
+# predicate calls stopped_by_predicate(r). Status is 0 for continue, 1 for
+# stop or 2 for failure, since a thrown value can itself be nothing.
+mutable struct _RunUntilContext{F}
+    predicate::F
+    status::UInt8
+    exception::Any
+end
+
+# A static callback works on platforms without closure trampolines. No Julia
+# exception may escape through C++. See deps/src/runner.cpp for the byte codes.
+function _run_until_callback(ctx::_RunUntilContext)
+    ctx.status == 0x00 || return ctx.status
+    try
+        # Some algorithms poll again after stopping to finalize their state.
+        # Once any poll requests a stop, never call the user predicate again.
+        if ctx.predicate()::Bool && ctx.status == 0x00
+            ctx.status = 0x01
+        end
+    catch err
+        # A nested status query may already have recorded the first failure.
+        if ctx.status != 0x02
+            ctx.exception = err
+            ctx.status = 0x02
+        end
+    end
+    return ctx.status
+end
+
+function run_until!(f, r::Runner)
+    ctx = _RunUntilContext(f, 0x00, nothing)
+    callback = @safe_cfunction(_run_until_callback, Cuchar, (Any,))
+    GC.@preserve r ctx callback LibSemigroups.run_until!(r, callback, ctx)
+    ctx.status == 0x02 && throw(ctx.exception)
+    # FroidurePin can only recognize completion once run_impl has exited.
+    r isa LibSemigroups.FroidurePinBase && finished(r)
+    return nothing
 end
 
 """
-    run_until!(r::Runner, f::Function)
+    run_until!(r::Runner, f)
+    run_until!(f, r::Runner)
 
-Run until a nullary predicate returns `true` or [`finished`](@ref).
+Run until `f()` returns `true` or the algorithm finishes. Returns `nothing`.
 
-This function runs the algorithm until the nullary predicate `f` returns `true`
-or the algorithm [`finished`](@ref). 
+The predicate must return a `Bool`. If it throws, the original exception is
+raised after the native call exits. If the first check returns `true` or
+throws, the runner does not start.
 
-# Arguments 
-- `f::Function`: a function with `0` arguments returning `true` or `false`
+The algorithm determines how often it checks the predicate. After it first
+returns `true`, the same run won't call it again. Status queries
+such as [`stopped_by_predicate`](@ref) can also call it. Inspect current
+progress only, and avoid starting another computation on the same runner.
 
 Supports do-block syntax:
 
@@ -122,8 +160,11 @@ run_until!(r) do
 end
 ```
 """
-run_until!(r::Runner, f::Function) = run_until!(f, r)
+run_until!(r::Runner, f) = run_until!(f, r)
 
+# Predicates can be callable structs, so both argument orders match two runners.
+_two_runners_error() = throw(ArgumentError("run_until! needs a runner and a predicate"))
+run_until!(::Runner, ::Runner) = _two_runners_error()
 
 """
     init!(r::Runner) -> Runner
